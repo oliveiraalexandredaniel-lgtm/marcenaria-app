@@ -1,4 +1,4 @@
-import type { Chapa, Fita, GrupoPeca, Peca } from '../types';
+import type { Chapa, Ferragem, Fita, GrupoPeca, Peca } from '../types';
 import { areaM2, metrosFita, qtdCorte } from './helpers';
 
 /** Aproveitamento: soma das áreas + 20% de perda de corte. */
@@ -19,11 +19,25 @@ export interface LinhaFita {
   custo: number;
 }
 
+export interface LinhaFerragem {
+  ferragem: Ferragem;
+  quantidade: number;
+  custo: number;
+}
+
+/** Ferragem escolhida + quantidade (entrada do cálculo). */
+export interface ItemFerragem {
+  ferragem: Ferragem;
+  quantidade: number;
+}
+
 export interface Orcamento {
   linhasChapa: LinhaChapa[];
   linhasFita: LinhaFita[];
+  linhasFerragem: LinhaFerragem[];
   totalChapas: number;
   totalFitas: number;
+  totalFerragens: number;
   total: number;
   avisos: string[];
 }
@@ -40,6 +54,7 @@ export function calcularOrcamento(
   chapaPorGrupo: Record<GrupoPeca, Chapa>,
   fitaPrincipal: Fita,
   fitaLarga: Fita,
+  ferragens: ItemFerragem[] = [],
 ): Orcamento {
   const avisos: string[] = [];
 
@@ -84,7 +99,22 @@ export function calcularOrcamento(
   const linhasFita = [...porFita.values()].sort((a, b) => a.fita.largura_mm - b.fita.largura_mm);
   for (const l of linhasFita) l.custo = l.metros * l.fita.preco_metro;
 
+  // Ferragens (dobradiças e puxadores): quantidade × preço unitário
+  const linhasFerragem: LinhaFerragem[] = ferragens
+    .filter((i) => i.quantidade > 0)
+    .map((i) => ({ ferragem: i.ferragem, quantidade: i.quantidade, custo: i.quantidade * i.ferragem.preco_unitario }));
+
   const totalChapas = linhasChapa.reduce((s, l) => s + l.custo, 0);
   const totalFitas = linhasFita.reduce((s, l) => s + l.custo, 0);
-  return { linhasChapa, linhasFita, totalChapas, totalFitas, total: totalChapas + totalFitas, avisos };
+  const totalFerragens = linhasFerragem.reduce((s, l) => s + l.custo, 0);
+  return {
+    linhasChapa,
+    linhasFita,
+    linhasFerragem,
+    totalChapas,
+    totalFitas,
+    totalFerragens,
+    total: totalChapas + totalFitas + totalFerragens,
+    avisos,
+  };
 }

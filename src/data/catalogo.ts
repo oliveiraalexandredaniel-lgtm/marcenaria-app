@@ -1,4 +1,4 @@
-import type { Chapa, Fita } from '../types';
+import type { Chapa, Ferragem, Fita } from '../types';
 
 // Catálogo inicial. Os preços já incluem a margem fixa da marcenaria.
 // São valores de EXEMPLO: ajuste na tela "Tabela de Preços" do app.
@@ -21,4 +21,13 @@ export const CATALOGO_FITAS: Fita[] = [
   { id: 'fita-freijo-35', nome: 'Fita Freijó 35mm', largura_mm: 35, cor: 'Freijó', preco_metro: 3.5 },
   { id: 'fita-branca-64', nome: 'Fita Branca 64mm', largura_mm: 64, cor: 'Branca', preco_metro: 5.8 },
   { id: 'fita-freijo-64', nome: 'Fita Freijó 64mm', largura_mm: 64, cor: 'Freijó', preco_metro: 6.4 },
+];
+
+export const CATALOGO_FERRAGENS: Ferragem[] = [
+  { id: 'dob-reta-simples', nome: 'Dobradiça Reta Simples', categoria: 'dobradica', preco_unitario: 2.5 },
+  { id: 'dob-reta-amortecedor', nome: 'Dobradiça Reta com Amortecedor', categoria: 'dobradica', preco_unitario: 7.9 },
+  { id: 'dob-curva', nome: 'Dobradiça Curva', categoria: 'dobradica', preco_unitario: 3.2 },
+  { id: 'pux-alca', nome: 'Puxador Alça Padrão', categoria: 'puxador', preco_unitario: 9 },
+  { id: 'pux-ponto', nome: 'Puxador Ponto', categoria: 'puxador', preco_unitario: 6.5 },
+  { id: 'pux-perfil-aluminio', nome: 'Perfil Puxador Alumínio (unid.)', categoria: 'puxador', preco_unitario: 38 },
 ];

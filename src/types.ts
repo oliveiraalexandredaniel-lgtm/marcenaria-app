@@ -40,6 +40,16 @@ export interface Fita {
   preco_metro: number;
 }
 
+export type CategoriaFerragem = 'dobradica' | 'puxador';
+
+/** Ferragem vendida por unidade (dobradiça ou puxador). */
+export interface Ferragem {
+  id: string;
+  nome: string;
+  categoria: CategoriaFerragem;
+  preco_unitario: number;
+}
+
 /** Medidas e divisões informadas pelo usuário (milímetros). */
 export interface ParamsModulo {
   largura: number;
@@ -100,6 +110,11 @@ export interface ConfigMateriais {
   fitaPrincipalId: string;
   fitaLargaId: string;
   frentesFitaLarga: boolean;
+  dobradicaId: string;
+  puxadorId: string;
+  /** null = usa a quantidade sugerida automaticamente; número = ajustada à mão. */
+  qtdDobradicas: number | null;
+  qtdPuxadores: number | null;
 }
 
 /** Estado salvo automaticamente no IndexedDB para continuar de onde parou. */

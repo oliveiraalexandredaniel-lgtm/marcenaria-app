@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowLeft, Check, Copy, Download, MessageCircle, RotateCcw, TriangleAlert } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeft, Check, Copy, Download, Lock, MessageCircle, RotateCcw, RotateCw, TriangleAlert } from 'lucide-react';
 import type { ModeloMovel, ParamsModulo } from '../types';
 import type { Orcamento } from '../engine/orcamento';
 import { COEF_PERDA } from '../engine/orcamento';
@@ -18,9 +18,43 @@ interface Props {
   onNovo: () => void;
 }
 
+/** Botão de toque único que copia só um valor (ex.: "400"). */
+function BotaoCopia({
+  rotulo,
+  valor,
+  copiado,
+  onCopiar,
+  className = '',
+}: {
+  rotulo: string;
+  valor: string;
+  copiado: boolean;
+  onCopiar: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onCopiar}
+      aria-label={`Copiar ${rotulo}: ${valor}`}
+      className={`flex min-h-16 flex-col items-center justify-center rounded-xl border-2 px-2 py-1 text-center ${
+        copiado ? 'border-green-700 bg-green-600 text-white' : 'border-slate-900 bg-white text-slate-900 active:bg-slate-200'
+      } ${className}`}
+    >
+      <span className={`flex items-center gap-1 text-xs font-bold uppercase ${copiado ? 'text-white' : 'text-slate-600'}`}>
+        {copiado && <Check size={14} strokeWidth={4} />}
+        {copiado ? 'Copiado!' : rotulo}
+      </span>
+      <span className="break-words text-2xl font-extrabold leading-tight">{valor}</span>
+    </button>
+  );
+}
+
 export default function PassoResumo({ modelo, params, orcamento, textoLista, textoWhats, onVoltar, onNovo }: Props) {
   const [aviso, setAviso] = useState('');
   const [copiado, setCopiado] = useState(false);
+  const [copiadoChave, setCopiadoChave] = useState<string | null>(null);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mostrar = (msg: string) => {
     setAviso(msg);
@@ -32,6 +66,18 @@ export default function PassoResumo({ modelo, params, orcamento, textoLista, tex
     setCopiado(ok);
     mostrar(ok ? 'Lista copiada!' : 'Não consegui copiar. Use o botão Baixar .txt.');
     if (ok) setTimeout(() => setCopiado(false), 3000);
+  };
+
+  /** Copia um único valor e mostra "Copiado!" por 1 segundo. */
+  const copiarValor = async (chave: string, valor: string) => {
+    const ok = await copiarTexto(valor);
+    if (!ok) {
+      mostrar('Não consegui copiar. Tente de novo.');
+      return;
+    }
+    if (temporizador.current) clearTimeout(temporizador.current);
+    setCopiadoChave(chave);
+    temporizador.current = setTimeout(() => setCopiadoChave(null), 1000);
   };
 
   const baixar = () => {
@@ -60,10 +106,10 @@ export default function PassoResumo({ modelo, params, orcamento, textoLista, tex
       )}
 
       <section className="rounded-2xl bg-blue-900 p-4 text-white shadow-sm">
-        <p className="text-lg font-bold text-blue-100">Custo total de material</p>
+        <p className="text-lg font-bold text-blue-100">Custo total</p>
         <p className="text-5xl font-extrabold">{brl(orcamento.total)}</p>
         <p className="mt-2 text-base font-semibold text-blue-100">
-          Chapas {brl(orcamento.totalChapas)} + Fitas {brl(orcamento.totalFitas)}
+          Chapas {brl(orcamento.totalChapas)} + Fitas {brl(orcamento.totalFitas)} + Ferragens {brl(orcamento.totalFerragens)}
         </p>
       </section>
 
@@ -112,6 +158,73 @@ export default function PassoResumo({ modelo, params, orcamento, textoLista, tex
           </ul>
         )}
       </Cartao>
+
+      <h3 className="text-xl font-extrabold text-slate-900">Ferragens</h3>
+      <Cartao>
+        {orcamento.linhasFerragem.length === 0 ? (
+          <p className="text-base text-slate-700">Nenhuma ferragem. Para incluir, volte aos Materiais.</p>
+        ) : (
+          <ul className="divide-y divide-slate-200">
+            {orcamento.linhasFerragem.map((l) => (
+              <li key={l.ferragem.id} className="py-2">
+                <p className="text-lg font-extrabold text-slate-900">{l.ferragem.nome}</p>
+                <p className="text-base font-semibold text-slate-700">
+                  {l.quantidade} un × {brl(l.ferragem.preco_unitario)} = <span className="font-extrabold text-slate-900">{brl(l.custo)}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Cartao>
+
+      <h3 className="text-xl font-extrabold text-slate-900">Lançamento rápido no SketchCut</h3>
+      <p className="-mt-2 text-base text-slate-700">Toque em cada valor para copiar e cole no SketchCut. Veja ao lado se a peça pode girar.</p>
+      {orcamento.linhasChapa.map((l) => (
+        <div key={`rapido-${l.chapa.id}`} className="flex flex-col gap-2">
+          <h4 className="rounded-xl bg-slate-900 px-3 py-2 text-lg font-extrabold text-white">
+            {l.chapa.nome}
+            <span className="block text-sm font-semibold text-slate-300">
+              {l.chapa.tem_veio ? 'Tem veio: nenhuma peça gira' : 'Sem veio: todas as peças podem girar'}
+            </span>
+          </h4>
+          {l.pecas.map((p, i) => {
+            const chave = `${l.chapa.id}-${i}`;
+            const campo = (nome: string) => `${chave}-${nome}`;
+            const comp = String(p.comprimento);
+            const larg = String(p.largura);
+            const qtd = String(qtdCorte(p));
+            return (
+              <div key={chave} className="rounded-2xl border-2 border-slate-300 bg-white p-2 shadow-sm">
+                <div className="grid grid-cols-3 gap-2">
+                  <BotaoCopia rotulo="Comprimento" valor={comp} copiado={copiadoChave === campo('comp')} onCopiar={() => copiarValor(campo('comp'), comp)} />
+                  <BotaoCopia rotulo="Largura" valor={larg} copiado={copiadoChave === campo('larg')} onCopiar={() => copiarValor(campo('larg'), larg)} />
+                  <BotaoCopia rotulo="Qtd" valor={qtd} copiado={copiadoChave === campo('qtd')} onCopiar={() => copiarValor(campo('qtd'), qtd)} />
+                </div>
+                <div className="mt-2 flex gap-2">
+                  {l.chapa.tem_veio ? (
+                    <div className="flex w-28 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-amber-600 bg-amber-100 px-1 py-1 text-center text-amber-950">
+                      <Lock size={26} />
+                      <span className="text-xs font-extrabold leading-tight">NÃO GIRA (tem veio)</span>
+                    </div>
+                  ) : (
+                    <div className="flex w-28 shrink-0 flex-col items-center justify-center rounded-xl border-2 border-green-700 bg-green-100 px-1 py-1 text-center text-green-900">
+                      <RotateCw size={26} />
+                      <span className="text-xs font-extrabold leading-tight">PODE GIRAR</span>
+                    </div>
+                  )}
+                  <BotaoCopia
+                    className="flex-1"
+                    rotulo="Nome"
+                    valor={p.nome}
+                    copiado={copiadoChave === campo('nome')}
+                    onCopiar={() => copiarValor(campo('nome'), p.nome)}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
 
       <h3 className="text-xl font-extrabold text-slate-900">Lista de corte (SketchCut)</h3>
       <Cartao className="!p-3">

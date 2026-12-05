@@ -9,8 +9,10 @@ self.addEventListener('install', (evento) => {
     (async () => {
       const cache = await caches.open(CACHE);
       const urls = [BASE, ...ARQUIVOS.map((a) => new URL(a, BASE).href)];
+      // cache: 'reload' ignora o cache HTTP do navegador; sem isso, uma atualização podia
+      // guardar o index.html ANTIGO e o app ficava preso na versão velha.
       // allSettled: se um arquivo opcional (ex.: ícone) faltar, o resto é guardado do mesmo jeito.
-      await Promise.allSettled(urls.map((u) => cache.add(u)));
+      await Promise.allSettled(urls.map((u) => cache.add(new Request(u, { cache: 'reload' }))));
       await self.skipWaiting();
     })(),
   );

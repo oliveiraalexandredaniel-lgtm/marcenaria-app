@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Hammer, Tag } from 'lucide-react';
-import type { Chapa, ConfigMateriais, Fita, ModeloId, ParamsModulo, Tamponamento } from './types';
+import type { Chapa, ConfigMateriais, Ferragem, Fita, ModeloId, ParamsModulo, Tamponamento } from './types';
 import { MODELOS, obterModelo } from './engine';
 import { calcularOrcamento } from './engine/orcamento';
 import { gerarListaSketchCut, gerarResumoWhatsApp } from './engine/exportar';
-import { CATALOGO_CHAPAS, CATALOGO_FITAS } from './data/catalogo';
+import { sugerirFerragens } from './engine/ferragens';
+import { CATALOGO_CHAPAS, CATALOGO_FERRAGENS, CATALOGO_FITAS } from './data/catalogo';
 import {
   carregarRascunho,
   inicializarCatalogo,
   limparRascunho,
   listarChapas,
+  listarFerragens,
   listarFitas,
   restaurarPadrao,
   salvarChapa,
+  salvarFerragem,
   salvarFita,
   salvarRascunho,
 } from './db/db';
-import { ajustarTamponamento, espessurasDe, padroesMateriais, resolverChapas, sanearMateriais } from './services/materiais';
+import {
+  ajustarTamponamento,
+  espessurasDe,
+  padroesMateriais,
+  resolverChapas,
+  resolverFerragens,
+  sanearMateriais,
+} from './services/materiais';
 import PassoModelo from './components/PassoModelo';
 import PassoMedidas from './components/PassoMedidas';
 import PassoMateriais from './components/PassoMateriais';
@@ -32,6 +42,7 @@ export default function App() {
   const [semBanco, setSemBanco] = useState(false);
   const [chapas, setChapas] = useState<Chapa[]>([]);
   const [fitas, setFitas] = useState<Fita[]>([]);
+  const [ferragens, setFerragens] = useState<Ferragem[]>([]);
   const [tela, setTela] = useState<'orcamento' | 'precos'>('orcamento');
   const [passo, setPasso] = useState<Passo>(1);
   const [modeloId, setModeloId] = useState<ModeloId | null>(null);
@@ -45,10 +56,11 @@ export default function App() {
     (async () => {
       let ch = CATALOGO_CHAPAS;
       let fi = CATALOGO_FITAS;
+      let fe = CATALOGO_FERRAGENS;
       let rascunho = undefined as Awaited<ReturnType<typeof carregarRascunho>>;
       try {
         await inicializarCatalogo();
-        [ch, fi] = await Promise.all([listarChapas(), listarFitas()]);
+        [ch, fi, fe] = await Promise.all([listarChapas(), listarFitas(), listarFerragens()]);
         rascunho = await carregarRascunho();
         void navigator.storage?.persist?.();
       } catch {
@@ -57,12 +69,13 @@ export default function App() {
       if (!vivo) return;
       setChapas(ch);
       setFitas(fi);
+      setFerragens(fe);
       if (rascunho && MODELOS.some((m) => m.id === rascunho.modeloId)) {
         const m = obterModelo(rascunho.modeloId);
         const p = { ...m.padroes, ...rascunho.params };
         setModeloId(m.id);
         setParams(p);
-        setMateriais(sanearMateriais(rascunho.materiais, m, p.tamponamento, ch, fi));
+        setMateriais(sanearMateriais(rascunho.materiais, m, p.tamponamento, ch, fi, fe));
         setPasso(rascunho.passo >= 1 && rascunho.passo <= 4 ? rascunho.passo : 2);
       }
       setCarregado(true);
@@ -92,8 +105,9 @@ export default function App() {
     const pecas = modelo.gerarPecas(params, esp, { frentesFitaLarga: materiais.frentesFitaLarga });
     const principal = fitas.find((f) => f.id === materiais.fitaPrincipalId) ?? fitas[0];
     const larga = fitas.find((f) => f.id === materiais.fitaLargaId) ?? fitas[0];
-    return { chapaPorGrupo, esp, erros, orcamento: calcularOrcamento(pecas, chapaPorGrupo, principal, larga) };
-  }, [modelo, params, materiais, chapas, fitas]);
+    const itensFerragem = resolverFerragens(materiais, ferragens, sugerirFerragens(params, modelo.permitePortas));
+    return { chapaPorGrupo, esp, erros, orcamento: calcularOrcamento(pecas, chapaPorGrupo, principal, larga, itensFerragem) };
+  }, [modelo, params, materiais, chapas, fitas, ferragens]);
 
   const textos = useMemo(() => {
     if (!modelo || !params || !calculo?.orcamento) return null;
@@ -114,7 +128,7 @@ export default function App() {
     const m = obterModelo(id);
     setModeloId(id);
     setParams({ ...m.padroes });
-    setMateriais(padroesMateriais(m, m.padroes.tamponamento, chapas, fitas));
+    setMateriais(padroesMateriais(m, m.padroes.tamponamento, chapas, fitas, ferragens));
     irPara(2);
   };
 
@@ -140,6 +154,10 @@ export default function App() {
     setFitas((l) => l.map((x) => (x.id === f.id ? f : x)));
     salvarFita(f).catch(() => undefined);
   };
+  const salvarPrecoFerragem = (f: Ferragem) => {
+    setFerragens((l) => l.map((x) => (x.id === f.id ? f : x)));
+    salvarFerragem(f).catch(() => undefined);
+  };
   const restaurarPrecos = async () => {
     try {
       await restaurarPadrao();
@@ -148,6 +166,7 @@ export default function App() {
     }
     setChapas(CATALOGO_CHAPAS);
     setFitas(CATALOGO_FITAS);
+    setFerragens(CATALOGO_FERRAGENS);
   };
 
   if (!carregado) {
@@ -222,8 +241,10 @@ export default function App() {
           <TabelaPrecos
             chapas={chapas}
             fitas={fitas}
+            ferragens={ferragens}
             onSalvarChapa={salvarPrecoChapa}
             onSalvarFita={salvarPrecoFita}
+            onSalvarFerragem={salvarPrecoFerragem}
             onRestaurar={restaurarPrecos}
           />
         )}
@@ -243,7 +264,15 @@ export default function App() {
         )}
 
         {noOrcamento && passo === 3 && modelo && params && materiais && (
-          <PassoMateriais modelo={modelo} params={params} materiais={materiais} chapas={chapas} fitas={fitas} onChange={setMateriais} />
+          <PassoMateriais
+            modelo={modelo}
+            params={params}
+            materiais={materiais}
+            chapas={chapas}
+            fitas={fitas}
+            ferragens={ferragens}
+            onChange={setMateriais}
+          />
         )}
 
         {noOrcamento && passo === 4 && modelo && params && calculo?.orcamento && textos && (

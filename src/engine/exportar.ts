@@ -46,6 +46,13 @@ export function gerarResumoWhatsApp(modelo: ModeloMovel, p: ParamsModulo, orc: O
   for (const l of orc.linhasFita) {
     L.push(`- ${l.fita.nome}: ${num2(l.metros)} m x ${brl(l.fita.preco_metro)} = ${brl(l.custo)}`);
   }
+  if (orc.linhasFerragem.length > 0) {
+    L.push('');
+    L.push('*Ferragens*');
+    for (const l of orc.linhasFerragem) {
+      L.push(`- ${l.ferragem.nome}: ${l.quantidade} un x ${brl(l.ferragem.preco_unitario)} = ${brl(l.custo)}`);
+    }
+  }
   L.push('');
   L.push(`*TOTAL: ${brl(orc.total)}*`);
   L.push('');
